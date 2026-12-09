@@ -1,0 +1,7 @@
+{
+  "appId": "io.github.shaadart.csiradar",
+  "appName": "CSI Radar",
+  "webDir": "www",
+  "backgroundColor": "#F3F0E9",
+  "server": { "androidScheme": "http", "cleartext": true }
+}
