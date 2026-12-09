@@ -1,0 +1,17 @@
+{
+  "name": "csi-radar-app",
+  "private": true,
+  "type": "module",
+  "description": "CSI Radar phone app: live view of the ESP32 Wi-Fi CSI sensor.",
+  "scripts": {
+    "sync": "npx cap sync android",
+    "apk": "npx cap sync android && cd android && ./gradlew assembleDebug"
+  },
+  "dependencies": {
+    "@capacitor/android": "9.1.0",
+    "@capacitor/core": "9.1.0"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "9.1.0"
+  }
+}
