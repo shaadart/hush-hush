@@ -1,0 +1,13 @@
+include/secrets.h
+.pio/
+app/node_modules/
+app/android/build/
+app/android/app/build/
+app/android/.gradle/
+app/android/local.properties
+.impeccable/
+app/www/.impeccable/
+.github/modernize/
+.vscode/
+**/__pycache__/
+*.pyc
