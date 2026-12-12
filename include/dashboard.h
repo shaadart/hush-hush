@@ -112,6 +112,8 @@ section { padding: 26px 0; border-top: 1px solid var(--rule); }
 .meter .tick span { position: absolute; top: 15px; left: -3px; font: 500 11px var(--mono); color: var(--ink-3); }
 
 canvas { width: 100%; display: block; }
+#wf { height: 150px; }
+#graph { height: 120px; }
 .caption { margin-top: 10px; }
 .zone { width: 100%; height: 96px; display: block; }
 .zone .dev { fill: none; stroke: var(--ink); stroke-width: 1.5; }
@@ -131,7 +133,60 @@ input[type=range] { width: 100%; accent-color: var(--machine); margin-top: 8px; 
 .list .mark { width: 7px; height: 7px; border-radius: 50%; margin-top: 7px; flex: none; }
 .list .t { font: 400 17px/22px var(--serif); }
 .list .machine { margin-top: 2px; }
-#timeline { max-height: 260px; overflow: auto; }
+.note { font-size: 17px; line-height: 24px; }
+.handsoff { margin: 26px 0 0; padding-top: 18px; border-top: 1px solid var(--rule); color: var(--ink-3); }
+::selection { background: var(--machine); color: var(--bg); }
+* { scrollbar-width: thin; scrollbar-color: var(--rule) transparent; }
+
+/* screens: one at a time on a phone (tab bar), all four at once on a desktop */
+.panel > section:first-child { border-top: 0; padding-top: 0; }
+#p-live > section:first-of-type { border-top: 1px solid var(--rule); padding-top: 26px; }
+.tabs { position: fixed; left: 0; right: 0; bottom: 0; z-index: 5; display: grid; grid-template-columns: repeat(4, 1fr);
+  background: var(--bg); border-top: 1px solid var(--rule); padding: 0 max(8px, env(safe-area-inset-left)) env(safe-area-inset-bottom); }
+.tabs button { position: relative; height: 64px; border: 0; background: none; cursor: pointer; display: flex;
+  flex-direction: column; align-items: center; justify-content: center; gap: 6px; color: var(--ink-3);
+  font: 500 11px var(--mono); letter-spacing: .14em; text-transform: uppercase; transition: color .2s var(--ease);
+  -webkit-tap-highlight-color: transparent; }
+.tabs svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round;
+  stroke-linejoin: round; transition: transform .25s var(--ease); }
+.tabs svg .fill { fill: currentColor; stroke: none; }
+.tabs button[aria-selected="true"] { color: var(--ink); }
+.tabs button[aria-selected="true"] svg { transform: translateY(-1px); }
+/* current screen: the chess app's amber "you are here" hairline, on the edge the bar shares with the content */
+.tabs button[aria-selected="true"]::before { content: ""; position: absolute; top: -1px; left: 30%; right: 30%;
+  height: 2px; background: var(--human); }
+.tabs .dot { position: absolute; top: 12px; left: calc(50% + 9px); width: 8px; height: 8px; border-radius: 50%;
+  background: var(--st); border: 2px solid var(--bg); box-sizing: content-box; display: none; }
+.tabs .dot.on { display: block; }
+.tabs .dot.warn { background: var(--human); display: block; }
+.tabs .count { position: absolute; top: 7px; left: calc(50% + 8px); min-width: 18px; height: 18px; padding: 0 5px;
+  border-radius: 9px; background: var(--machine); color: var(--bg); font: 500 11px/18px var(--mono);
+  letter-spacing: 0; font-style: normal; font-variant-numeric: tabular-nums; }
+
+@media (max-width: 999px) {
+  #monitor { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
+  #monitor .panel { display: none; }
+  #monitor[data-tab="live"] #p-live, #monitor[data-tab="signal"] #p-signal,
+  #monitor[data-tab="log"] #p-log, #monitor[data-tab="setup"] #p-setup { display: block; animation: enter .32s var(--ease) both; }
+  .guide { bottom: calc(65px + env(safe-area-inset-bottom)); }
+}
+
+@media (min-width: 1000px) {
+  .tabs { display: none !important; }
+  .handsoff { display: none; }
+  #monitor { max-width: 1320px; padding: 40px 48px 72px; display: grid; gap: 0 72px; align-items: start;
+    grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+    grid-template-areas: "live setup" "signal setup" "signal log"; grid-template-rows: auto auto 1fr; }
+  #p-live { grid-area: live; }
+  #p-signal { grid-area: signal; border-top: 1px solid var(--rule); padding-top: 26px; margin-top: 26px; }
+  #p-setup { grid-area: setup; }
+  #p-log { grid-area: log; border-top: 1px solid var(--rule); padding-top: 26px; margin-top: 26px; }
+  #wf { height: 210px; }
+  #graph { height: 160px; }
+  #timeline { max-height: 420px; overflow: auto; }
+  .display { font-size: clamp(44px, 4.4vw, 64px); }
+  .fig { width: 96px; height: 120px; }
+}
 
 /* guided test bar */
 .guide { position: fixed; left: 0; right: 0; bottom: 0; z-index: 4; padding: 18px 22px calc(18px + env(safe-area-inset-bottom));
@@ -175,7 +230,8 @@ input[type=range] { width: 100%; accent-color: var(--machine); margin-top: 8px; 
   <p class="machine" id="connErr" style="color:var(--check)"></p>
 </main>
 
-<main id="monitor" class="screen column" hidden>
+<main id="monitor" class="screen column" data-tab="live" hidden>
+ <div class="panel" id="p-live" role="tabpanel" aria-labelledby="t-live">
   <div class="hero">
     <svg class="fig" id="fig" viewBox="0 0 100 125" aria-hidden="true"></svg>
     <div style="flex:1;min-width:0">
@@ -187,6 +243,19 @@ input[type=range] { width: 100%; accent-color: var(--machine); margin-top: 8px; 
     <div class="tick" id="tP"><span>P</span></div><div class="tick" id="tM"><span>M</span></div><div class="tick" id="tF"><span>F</span></div></div>
 
   <section>
+    <p class="label">Sensing zone</p>
+    <svg class="zone" viewBox="0 0 300 96">
+      <ellipse class="fz" id="fz" cx="150" cy="44" rx="104" ry="18"/>
+      <rect class="dev" x="16" y="28" width="18" height="32" rx="3"/><text x="25" y="86" text-anchor="middle">phone</text>
+      <rect class="dev" x="264" y="34" width="24" height="20" rx="2"/><text x="276" y="86" text-anchor="middle">esp32</text>
+      <circle class="you" id="you" cx="150" cy="44" r="0"/>
+    </svg>
+    <p class="human note">Only movement inside this zone counts. To calibrate, clear the gap and step back; the room around it, crowd included, becomes the baseline.</p>
+  </section>
+ </div>
+
+ <div class="panel" id="p-signal" role="tabpanel" aria-labelledby="t-signal">
+  <section>
     <p class="label"><span>Wi-Fi vision</span><span id="nsub">—</span></p>
     <canvas id="wf" width="360" height="150"></canvas>
     <p class="machine caption">Rows: subcarriers · time runs right · ink: change from the empty room</p>
@@ -197,18 +266,9 @@ input[type=range] { width: 100%; accent-color: var(--machine); margin-top: 8px; 
     <canvas id="graph" width="360" height="120"></canvas>
     <p class="machine caption"><span style="color:var(--human)">presence</span> · motion · <span style="color:var(--check)">fall spike</span></p>
   </section>
+ </div>
 
-  <section>
-    <p class="label">Sensing zone</p>
-    <svg class="zone" viewBox="0 0 300 96">
-      <ellipse class="fz" id="fz" cx="150" cy="44" rx="104" ry="18"/>
-      <rect class="dev" x="16" y="28" width="18" height="32" rx="3"/><text x="25" y="86" text-anchor="middle">phone</text>
-      <rect class="dev" x="264" y="34" width="24" height="20" rx="2"/><text x="276" y="86" text-anchor="middle">esp32</text>
-      <circle class="you" id="you" cx="150" cy="44" r="0"/>
-    </svg>
-    <p class="human" style="font-size:17px;line-height:24px">Only movement inside this zone counts. To calibrate, clear the gap and step back; the room around it, crowd included, becomes the baseline.</p>
-  </section>
-
+ <div class="panel" id="p-setup" role="tabpanel" aria-labelledby="t-setup">
   <section class="controls">
     <p class="label">Controls</p>
     <button class="cta" data-cmd="cal">Calibrate</button>
@@ -229,11 +289,31 @@ input[type=range] { width: 100%; accent-color: var(--machine); margin-top: 8px; 
     <ul class="list" id="health"></ul>
   </section>
 
+  <p class="human note handsoff">Presenting? Drive Setup from a laptop on the hotspot: every tap here moves the transmitter.</p>
+ </div>
+
+ <div class="panel" id="p-log" role="tabpanel" aria-labelledby="t-log">
   <section>
     <p class="label"><span>Timeline</span><span id="evCount">0</span></p>
     <ul class="list" id="timeline"><li><span class="t" style="color:var(--ink-3)">Nothing yet.</span></li></ul>
   </section>
+ </div>
 </main>
+
+<nav class="tabs" id="tabs" role="tablist" aria-label="Screens" hidden>
+  <button role="tab" id="t-live" data-tab="live" aria-controls="p-live" aria-selected="true">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="17.5" r="1.6" class="fill"/><path d="M8.2 14a5.4 5.4 0 0 1 7.6 0M5.2 11a9.6 9.6 0 0 1 13.6 0M2.5 8a13.4 13.4 0 0 1 19 0"/></svg>
+    <span>Live</span><i class="dot" id="b-live"></i></button>
+  <button role="tab" id="t-signal" data-tab="signal" aria-controls="p-signal" aria-selected="false">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12h3.2l2.1-6.5 3.6 13 3.1-9.5 1.8 3h5.2"/></svg>
+    <span>Signal</span></button>
+  <button role="tab" id="t-log" data-tab="log" aria-controls="p-log" aria-selected="false">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6.5h11.5M9 12h11.5M9 17.5h7"/><circle cx="4.5" cy="6.5" r="1.2" class="fill"/><circle cx="4.5" cy="12" r="1.2" class="fill"/><circle cx="4.5" cy="17.5" r="1.2" class="fill"/></svg>
+    <span>Log</span><i class="count" id="b-log" hidden></i></button>
+  <button role="tab" id="t-setup" data-tab="setup" aria-controls="p-setup" aria-selected="false">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 7h9.5M18.5 7h2M3.5 17h3M12 17h8.5"/><circle cx="15.7" cy="7" r="2.4"/><circle cx="9.2" cy="17" r="2.4"/></svg>
+    <span>Setup</span><i class="dot warn" id="b-setup" hidden></i></button>
+</nav>
 
 <div class="guide" id="guide" hidden><p class="label" style="margin-bottom:6px">Guided test</p><p class="headline" id="guideText"></p></div>
 
@@ -277,7 +357,45 @@ const PHASE_DONE = PHASES.length - 1;
 
 const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
 let ac, last = "", lastOk = 0, busy = false, sensInit = false, lastAlarm = 0, lastPhase = -1, calGen = -1;
-let hist = [], cols = [], events = [], steadySince = 0;
+let hist = [], cols = [], events = [], steadySince = 0, evTotal = 0, evSeen = 0;
+
+// --- screens: Live (default, what the room shows), Signal (the proof), Log (what happened), Setup ---
+const desktop = matchMedia("(min-width: 1000px)");
+let tab = store.get("tab") || "live";
+function setTab(t) {
+  tab = t;
+  store.set("tab", t);
+  $("monitor").dataset.tab = t;
+  document.querySelectorAll("#tabs [role=tab]").forEach((b) => {
+    b.setAttribute("aria-selected", String(b.dataset.tab === t));
+    b.tabIndex = b.dataset.tab === t ? 0 : -1;
+  });
+  window.scrollTo(0, 0);
+  badges();
+}
+function badges() {
+  if (desktop.matches || tab === "log") evSeen = evTotal;  // the log is on screen
+  const unread = evTotal - evSeen;
+  $("b-log").hidden = !unread;
+  $("b-log").textContent = unread > 9 ? "9+" : unread;
+}
+document.querySelectorAll("#tabs [role=tab]").forEach((b) => {
+  b.addEventListener("click", () => setTab(b.dataset.tab));
+  b.addEventListener("keydown", (e) => {                     // tablist keyboard pattern
+    const order = ["live", "signal", "log", "setup"], i = order.indexOf(b.dataset.tab);
+    const j = e.key === "ArrowRight" ? (i + 1) % 4 : e.key === "ArrowLeft" ? (i + 3) % 4 : -1;
+    if (j >= 0) { setTab(order[j]); $("t-" + order[j]).focus(); }
+  });
+});
+desktop.addEventListener("change", badges);
+
+// canvases render at device resolution for whatever size the layout gives them; hidden ones skip drawing
+function fit(c) {
+  const w = c.clientWidth, h = c.clientHeight, d = window.devicePixelRatio || 1;
+  if (!w || !h) return 0;
+  if (c.width !== Math.round(w * d) || c.height !== Math.round(h * d)) { c.width = Math.round(w * d); c.height = Math.round(h * d); }
+  return d;
+}
 
 function audio() { try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); ac.resume(); } catch {} }
 function tone(f, d) {
@@ -302,40 +420,47 @@ $("addrBtn").onclick = () => {
   clearInterval(start.timer); start.timer = 0;
   last = ""; sensInit = false; lastPhase = -1; calGen = -1; hist = []; cols = []; events = []; lastOk = 0;
   $("timeline").innerHTML = ""; $("evCount").textContent = "0"; $("alarm").hidden = true; $("guide").hidden = true;
-  $("monitor").hidden = true; $("connect").hidden = false; $("addrBtn").hidden = true;
+  $("monitor").hidden = true; $("connect").hidden = false; $("addrBtn").hidden = true; $("tabs").hidden = true;
+  evTotal = evSeen = 0; badges();
 };
 
 function addEvent(text, color) {
   events.unshift([new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" }), text, color]);
   events.length = Math.min(events.length, 40);
+  evTotal++;
+  badges();
   $("timeline").innerHTML = events.map((e) =>
     `<li><span class="mark" style="background:${e[2]}"></span><div><div class="t">${e[1]}</div><div class="machine">${e[0]}</div></div></li>`).join("");
   $("evCount").textContent = events.length;
 }
 
 function waterfall(a) {
-  const c = $("wf"), x = c.getContext("2d"), W = c.width, H = c.height;
-  cols.push(a); if (cols.length > W / 3) cols.shift();
-  const n = a.length, bh = H / n, ink = css("--machine");
+  cols.push(a); if (cols.length > 600) cols.shift();
+  $("nsub").textContent = a.length + " subcarriers";
+  const c = $("wf"), d = fit(c);
+  if (!d) return;
+  const x = c.getContext("2d"), W = c.width, H = c.height, cw = 3 * d, n = a.length, bh = H / n;
+  const shown = cols.slice(-Math.ceil(W / cw));
   x.fillStyle = css("--bg"); x.fillRect(0, 0, W, H);
-  x.fillStyle = ink;
-  cols.forEach((cl, t) => cl.forEach((z, i) => {
+  x.fillStyle = css("--machine");
+  shown.forEach((cl, t) => cl.forEach((z, i) => {
     x.globalAlpha = Math.min(1, 0.04 + z / 110);
-    x.fillRect(W - (cols.length - t) * 3, i * bh, 3, bh + 0.6);   // newest column at the right edge
+    x.fillRect(W - (shown.length - t) * cw, i * bh, cw, bh + 0.6);   // newest column at the right edge
   }));
   x.globalAlpha = 1;
-  $("nsub").textContent = n + " subcarriers";
 }
 
 function graph(th) {
-  const c = $("graph"), x = c.getContext("2d"), W = c.width, H = c.height;
+  const c = $("graph"), d = fit(c);
+  if (!d) return;
+  const x = c.getContext("2d"), W = c.width, H = c.height;
   const m = Math.max(th[2] * 1.25, ...hist) * 1.05, y = (v) => H - (v / m) * H;
   x.clearRect(0, 0, W, H);
   [[th[0], "--human"], [th[1], "--machine"], [th[2], "--check"]].forEach(([v, col]) => {
-    x.strokeStyle = css(col); x.setLineDash([3, 4]); x.lineWidth = 1;
+    x.strokeStyle = css(col); x.setLineDash([3 * d, 4 * d]); x.lineWidth = d;
     x.beginPath(); x.moveTo(0, y(v)); x.lineTo(W, y(v)); x.stroke();
   });
-  x.setLineDash([]); x.strokeStyle = css("--ink"); x.lineWidth = 1.5; x.beginPath();
+  x.setLineDash([]); x.strokeStyle = css("--ink"); x.lineWidth = 1.5 * d; x.beginPath();
   hist.forEach((v, i) => { const px = (i * W) / Math.max(1, hist.length - 1); i ? x.lineTo(px, y(v)) : x.moveTo(px, y(v)); });
   x.stroke();
   x.strokeStyle = css("--rule"); x.beginPath(); x.moveTo(0, H - 0.5); x.lineTo(W, H - 0.5); x.stroke();
@@ -362,6 +487,7 @@ function health(s) {
       : ["ok", "The background is calm.", `ratio ${s.ratio.toFixed(2)}×`],
     s.muted ? ["warn", "The ESP32 speaker is muted.", "phone alarm still on"] : ["ok", "The ESP32 speaker is armed.", "gpio 25"],
   ];
+  $("b-setup").hidden = rows.every((r) => r[0] === "ok");     // Setup tab dot: something needs attention
   $("health").innerHTML = rows.map((r) =>
     `<li><span class="mark" style="background:${C[r[0]]}"></span><div><div class="t">${r[1]}</div><div class="machine">${r[2]}</div></div></li>`).join("");
 }
@@ -372,6 +498,7 @@ function render(s) {
   if (!sensInit) { sensInit = true; const v = (1 / s.sens).toFixed(1); $("sens").value = v; $("sensVal").textContent = v + "×"; }
 
   $("say").textContent = SAY[k][0];
+  $("b-live").classList.toggle("on", tab !== "live" && !desktop.matches && k !== "EMPTY");  // state seen from other screens
   $("readout").textContent = `${k === "CAL" ? "calibrating" : k === "STALE" ? "no csi" : s.state.replace("_", " ")} · ratio ${s.ratio.toFixed(2)}× · jitter ${s.jitter.toFixed(2)} · pps ${String(s.pps).padStart(3, "0")} · rssi ${s.rssi}`;
   const pose = k === "FALL_ALERT" || k === "FALL_CANDIDATE" ? "fall" : k === "MOTION" ? "move" : k === "PRESENCE" ? "stand" : "none";
   if ($("fig").dataset.p !== pose) { $("fig").innerHTML = FIG[pose]; $("fig").dataset.p = pose; }
@@ -449,7 +576,8 @@ function onMotion(e) {
 }
 
 function start() {
-  $("connect").hidden = true; $("monitor").hidden = false; $("addrBtn").hidden = !IN_APP;
+  $("connect").hidden = true; $("monitor").hidden = false; $("addrBtn").hidden = !IN_APP; $("tabs").hidden = false;
+  setTab(tab);
   if (IN_APP && !start.motion) { start.motion = true; window.addEventListener("devicemotion", onMotion); }
   audio(); wake(); poll();
   if (!start.timer) start.timer = setInterval(poll, 200);

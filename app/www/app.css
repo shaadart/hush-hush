@@ -106,6 +106,8 @@ section { padding: 26px 0; border-top: 1px solid var(--rule); }
 .meter .tick span { position: absolute; top: 15px; left: -3px; font: 500 11px var(--mono); color: var(--ink-3); }
 
 canvas { width: 100%; display: block; }
+#wf { height: 150px; }
+#graph { height: 120px; }
 .caption { margin-top: 10px; }
 .zone { width: 100%; height: 96px; display: block; }
 .zone .dev { fill: none; stroke: var(--ink); stroke-width: 1.5; }
@@ -125,7 +127,60 @@ input[type=range] { width: 100%; accent-color: var(--machine); margin-top: 8px; 
 .list .mark { width: 7px; height: 7px; border-radius: 50%; margin-top: 7px; flex: none; }
 .list .t { font: 400 17px/22px var(--serif); }
 .list .machine { margin-top: 2px; }
-#timeline { max-height: 260px; overflow: auto; }
+.note { font-size: 17px; line-height: 24px; }
+.handsoff { margin: 26px 0 0; padding-top: 18px; border-top: 1px solid var(--rule); color: var(--ink-3); }
+::selection { background: var(--machine); color: var(--bg); }
+* { scrollbar-width: thin; scrollbar-color: var(--rule) transparent; }
+
+/* screens: one at a time on a phone (tab bar), all four at once on a desktop */
+.panel > section:first-child { border-top: 0; padding-top: 0; }
+#p-live > section:first-of-type { border-top: 1px solid var(--rule); padding-top: 26px; }
+.tabs { position: fixed; left: 0; right: 0; bottom: 0; z-index: 5; display: grid; grid-template-columns: repeat(4, 1fr);
+  background: var(--bg); border-top: 1px solid var(--rule); padding: 0 max(8px, env(safe-area-inset-left)) env(safe-area-inset-bottom); }
+.tabs button { position: relative; height: 64px; border: 0; background: none; cursor: pointer; display: flex;
+  flex-direction: column; align-items: center; justify-content: center; gap: 6px; color: var(--ink-3);
+  font: 500 11px var(--mono); letter-spacing: .14em; text-transform: uppercase; transition: color .2s var(--ease);
+  -webkit-tap-highlight-color: transparent; }
+.tabs svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round;
+  stroke-linejoin: round; transition: transform .25s var(--ease); }
+.tabs svg .fill { fill: currentColor; stroke: none; }
+.tabs button[aria-selected="true"] { color: var(--ink); }
+.tabs button[aria-selected="true"] svg { transform: translateY(-1px); }
+/* current screen: the chess app's amber "you are here" hairline, on the edge the bar shares with the content */
+.tabs button[aria-selected="true"]::before { content: ""; position: absolute; top: -1px; left: 30%; right: 30%;
+  height: 2px; background: var(--human); }
+.tabs .dot { position: absolute; top: 12px; left: calc(50% + 9px); width: 8px; height: 8px; border-radius: 50%;
+  background: var(--st); border: 2px solid var(--bg); box-sizing: content-box; display: none; }
+.tabs .dot.on { display: block; }
+.tabs .dot.warn { background: var(--human); display: block; }
+.tabs .count { position: absolute; top: 7px; left: calc(50% + 8px); min-width: 18px; height: 18px; padding: 0 5px;
+  border-radius: 9px; background: var(--machine); color: var(--bg); font: 500 11px/18px var(--mono);
+  letter-spacing: 0; font-style: normal; font-variant-numeric: tabular-nums; }
+
+@media (max-width: 999px) {
+  #monitor { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
+  #monitor .panel { display: none; }
+  #monitor[data-tab="live"] #p-live, #monitor[data-tab="signal"] #p-signal,
+  #monitor[data-tab="log"] #p-log, #monitor[data-tab="setup"] #p-setup { display: block; animation: enter .32s var(--ease) both; }
+  .guide { bottom: calc(65px + env(safe-area-inset-bottom)); }
+}
+
+@media (min-width: 1000px) {
+  .tabs { display: none !important; }
+  .handsoff { display: none; }
+  #monitor { max-width: 1320px; padding: 40px 48px 72px; display: grid; gap: 0 72px; align-items: start;
+    grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+    grid-template-areas: "live setup" "signal setup" "signal log"; grid-template-rows: auto auto 1fr; }
+  #p-live { grid-area: live; }
+  #p-signal { grid-area: signal; border-top: 1px solid var(--rule); padding-top: 26px; margin-top: 26px; }
+  #p-setup { grid-area: setup; }
+  #p-log { grid-area: log; border-top: 1px solid var(--rule); padding-top: 26px; margin-top: 26px; }
+  #wf { height: 210px; }
+  #graph { height: 160px; }
+  #timeline { max-height: 420px; overflow: auto; }
+  .display { font-size: clamp(44px, 4.4vw, 64px); }
+  .fig { width: 96px; height: 120px; }
+}
 
 /* guided test bar */
 .guide { position: fixed; left: 0; right: 0; bottom: 0; z-index: 4; padding: 18px 22px calc(18px + env(safe-area-inset-bottom));
