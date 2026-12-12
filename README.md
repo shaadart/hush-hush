@@ -15,6 +15,10 @@ A person walks down a dark hallway. An older parent slips beside a bed at two in
 
 Radio waves are already there. Every Wi-Fi packet crossing a room bends around water and bone. Hush Hush puts one ESP32 across from an Android phone, pings it roughly a hundred times a second, and listens to how 52 subcarriers shift when a body steps between them.
 
+## Breadboard layout
+
+<img src="docs/esp32-live-v1.png" alt="ESP32 breadboard layout with a 16×2 LCD, I²C level shifter, calibration button, mode switch, three LEDs, piezo and a 5 V relay module controlling a lamp." width="100%">
+
 ---
 
 ## First, it learns the empty room
@@ -157,9 +161,11 @@ Everything works with a bare ESP32 and nothing attached. Optional peripherals ma
 
 | Part | ESP32 GPIO | Notes |
 |---|---|---|
+| 16×2 I²C LCD | 21 SDA, 22 SCL | 5 V backpack through a bidirectional I²C level shifter |
+| Passive piezo | 25 | 3.3 V piezo through 220 Ω to GND |
 | Speaker or buzzer | 25 | Drive an 8 Ω speaker through a `>= 100 Ω` resistor, transistor, or PAM8403 amp |
 | Green / Yellow / Red LED | 32 / 33 / 26 | Each through a 220 Ω resistor to GND |
-| Relay module | 27 | 5 V module on VIN/GND; closes while occupied, opens after 10 s empty |
+| Relay module | 27 | NPN interface to active-low IN, external 5 V supply and common ground. Verify with the lamp disconnected that it closes while occupied and opens after 10 s empty. |
 | Calibrate / clear alert | 14 (or BOOT / 0) | Active low to GND |
 | Mode switch | 13 | Open = Fall Guard; GND = Security (app Mode button toggles it too) |
 
