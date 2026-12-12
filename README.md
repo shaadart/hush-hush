@@ -15,10 +15,6 @@ A person walks down a dark hallway. An older parent slips beside a bed at two in
 
 Radio waves are already there. Every Wi-Fi packet crossing a room bends around water and bone. Hush Hush puts one ESP32 across from an Android phone, pings it roughly a hundred times a second, and listens to how 52 subcarriers shift when a body steps between them.
 
-## Breadboard layout
-
-The LCD shows the mode, live Wi-Fi CSI ratio and room state. The phone dashboard still works without the LCD. The layout uses a 5 V **active-low** relay module with a transistor interface. Leave the lamp disconnected until you pass an unloaded relay test. This layout has been checked in software and still needs a bench test.
-
 ---
 
 ## First, it learns the empty room
@@ -161,10 +157,9 @@ Everything works with a bare ESP32 and nothing attached. Optional peripherals ma
 
 | Part | ESP32 GPIO | Notes |
 |---|---|---|
-| 16×2 I²C LCD | 21 SDA, 22 SCL | 5 V backpack through a bidirectional I²C level shifter |
-| Passive piezo | 25 | 3.3 V piezo through 220 Ω to GND |
+| Speaker or buzzer | 25 | Drive an 8 Ω speaker through a `>= 100 Ω` resistor, transistor, or PAM8403 amp |
 | Green / Yellow / Red LED | 32 / 33 / 26 | Each through a 220 Ω resistor to GND |
-| Relay module | 27 | NPN interface to active-low IN. External 5 V supply. Opens after 10 s empty or on loss of CSI |
+| Relay module | 27 | 5 V module on VIN/GND; closes while occupied, opens after 10 s empty |
 | Calibrate / clear alert | 14 (or BOOT / 0) | Active low to GND |
 | Mode switch | 13 | Open = Fall Guard; GND = Security (app Mode button toggles it too) |
 
@@ -174,7 +169,6 @@ Everything works with a bare ESP32 and nothing attached. Optional peripherals ma
 <summary><b>Related work and credits</b></summary>
 
 - Built on Espressif's Wi-Fi CSI API ([espressif/esp-csi](https://github.com/espressif/esp-csi)).
-- LCD driver [hd44780](https://github.com/duinoWitchery/hd44780) by Bill Perry (GPLv3).
 - Related projects: [ESPectre](https://github.com/francescopace/espectre) and [ruvnet/RuView](https://github.com/ruvnet/RuView).
 - Visual identity (Paper and Graphite themes, hairlines, two voices) follows [You vs. You](https://github.com/shaadart/you-vs.-you).
 - Bundled fonts: Newsreader, IBM Plex Mono, and Geist Pixel (SIL OFL 1.1; licenses in `app/www/fonts/`).
