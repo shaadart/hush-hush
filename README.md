@@ -15,6 +15,10 @@ A person walks down a dark hallway. An older parent slips beside a bed at two in
 
 Radio waves are already there. Every Wi-Fi packet crossing a room bends around water and bone. Hush Hush puts one ESP32 across from an Android phone, pings it roughly a hundred times a second, and listens to how 52 subcarriers shift when a body steps between them.
 
+## Breadboard layout
+
+The LCD shows the mode, live Wi-Fi CSI ratio and room state. The phone dashboard still works without the LCD. The layout uses a 5 V **active-low** relay module with a transistor interface. Leave the lamp disconnected until you pass an unloaded relay test. This layout has been checked in software and still needs a bench test.
+
 ---
 
 ## First, it learns the empty room
