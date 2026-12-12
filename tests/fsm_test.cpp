@@ -1,5 +1,6 @@
 // Host test for include/fsm.h:  g++ -std=c++17 -Iinclude tests/fsm_test.cpp -o /tmp/fsm_test && /tmp/fsm_test [ratio logs...]
 #include "fsm.h"
+#include "panel.h"
 #include <cassert>
 #include <cstdio>
 #include <cstdlib>
@@ -25,6 +26,20 @@ static uint32_t feed(Fsm &m, Run &run, uint32_t t0, uint32_t dur, std::function<
 }
 
 int main(int argc, char **argv) {
+  {
+    Fsm m;
+    assert(!lampOn(100, 0, true));
+    assert(!lampOn(101, 100, false));
+    assert(lampOn(10099, 100, true) && !lampOn(10100, 100, true));
+    assert(lampOn(50, UINT32_MAX - 100, true));
+    assert(!strcmp(panelStatus(m, true, false, true), "CALIBRATING"));
+    assert(!strcmp(panelStatus(m, false, true, true), "CAL FAILED"));
+    assert(!strcmp(panelStatus(m, false, false, true), "NO CSI"));
+    m.testAlarm();
+    assert(!strcmp(panelStatus(m, false, false, true), "TEST ALARM"));
+    m.test = false;
+    assert(!strcmp(panelStatus(m, false, false, true), "FALL ALERT"));
+  }
   auto calm = [](float lvl) { return [lvl](uint32_t) { return lvl + noise(0.08f); }; };
   // a body moving hard in the link (walking through, falling): high level AND high jitter
   auto fallMove = [](uint32_t s) { return 4.8f + 1.6f * sinf(s / 70.0f); };

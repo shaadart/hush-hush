@@ -31,7 +31,45 @@ const PHASE_DONE = PHASES.length - 1;
 
 const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
 let ac, last = "", lastOk = 0, busy = false, sensInit = false, lastAlarm = 0, lastPhase = -1, calGen = -1;
-let hist = [], cols = [], events = [], steadySince = 0;
+let hist = [], cols = [], events = [], steadySince = 0, evTotal = 0, evSeen = 0;
+
+// --- screens: Live (default, what the room shows), Signal (the proof), Log (what happened), Setup ---
+const desktop = matchMedia("(min-width: 1000px)");
+let tab = store.get("tab") || "live";
+function setTab(t) {
+  tab = t;
+  store.set("tab", t);
+  $("monitor").dataset.tab = t;
+  document.querySelectorAll("#tabs [role=tab]").forEach((b) => {
+    b.setAttribute("aria-selected", String(b.dataset.tab === t));
+    b.tabIndex = b.dataset.tab === t ? 0 : -1;
+  });
+  window.scrollTo(0, 0);
+  badges();
+}
+function badges() {
+  if (desktop.matches || tab === "log") evSeen = evTotal;  // the log is on screen
+  const unread = evTotal - evSeen;
+  $("b-log").hidden = !unread;
+  $("b-log").textContent = unread > 9 ? "9+" : unread;
+}
+document.querySelectorAll("#tabs [role=tab]").forEach((b) => {
+  b.addEventListener("click", () => setTab(b.dataset.tab));
+  b.addEventListener("keydown", (e) => {                     // tablist keyboard pattern
+    const order = ["live", "signal", "log", "setup"], i = order.indexOf(b.dataset.tab);
+    const j = e.key === "ArrowRight" ? (i + 1) % 4 : e.key === "ArrowLeft" ? (i + 3) % 4 : -1;
+    if (j >= 0) { setTab(order[j]); $("t-" + order[j]).focus(); }
+  });
+});
+desktop.addEventListener("change", badges);
+
+// canvases render at device resolution for whatever size the layout gives them; hidden ones skip drawing
+function fit(c) {
+  const w = c.clientWidth, h = c.clientHeight, d = window.devicePixelRatio || 1;
+  if (!w || !h) return 0;
+  if (c.width !== Math.round(w * d) || c.height !== Math.round(h * d)) { c.width = Math.round(w * d); c.height = Math.round(h * d); }
+  return d;
+}
 
 function audio() { try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); ac.resume(); } catch {} }
 function tone(f, d) {
@@ -56,40 +94,47 @@ $("addrBtn").onclick = () => {
   clearInterval(start.timer); start.timer = 0;
   last = ""; sensInit = false; lastPhase = -1; calGen = -1; hist = []; cols = []; events = []; lastOk = 0;
   $("timeline").innerHTML = ""; $("evCount").textContent = "0"; $("alarm").hidden = true; $("guide").hidden = true;
-  $("monitor").hidden = true; $("connect").hidden = false; $("addrBtn").hidden = true;
+  $("monitor").hidden = true; $("connect").hidden = false; $("addrBtn").hidden = true; $("tabs").hidden = true;
+  evTotal = evSeen = 0; badges();
 };
 
 function addEvent(text, color) {
   events.unshift([new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" }), text, color]);
   events.length = Math.min(events.length, 40);
+  evTotal++;
+  badges();
   $("timeline").innerHTML = events.map((e) =>
     `<li><span class="mark" style="background:${e[2]}"></span><div><div class="t">${e[1]}</div><div class="machine">${e[0]}</div></div></li>`).join("");
   $("evCount").textContent = events.length;
 }
 
 function waterfall(a) {
-  const c = $("wf"), x = c.getContext("2d"), W = c.width, H = c.height;
-  cols.push(a); if (cols.length > W / 3) cols.shift();
-  const n = a.length, bh = H / n, ink = css("--machine");
+  cols.push(a); if (cols.length > 600) cols.shift();
+  $("nsub").textContent = a.length + " subcarriers";
+  const c = $("wf"), d = fit(c);
+  if (!d) return;
+  const x = c.getContext("2d"), W = c.width, H = c.height, cw = 3 * d, n = a.length, bh = H / n;
+  const shown = cols.slice(-Math.ceil(W / cw));
   x.fillStyle = css("--bg"); x.fillRect(0, 0, W, H);
-  x.fillStyle = ink;
-  cols.forEach((cl, t) => cl.forEach((z, i) => {
+  x.fillStyle = css("--machine");
+  shown.forEach((cl, t) => cl.forEach((z, i) => {
     x.globalAlpha = Math.min(1, 0.04 + z / 110);
-    x.fillRect(W - (cols.length - t) * 3, i * bh, 3, bh + 0.6);   // newest column at the right edge
+    x.fillRect(W - (shown.length - t) * cw, i * bh, cw, bh + 0.6);   // newest column at the right edge
   }));
   x.globalAlpha = 1;
-  $("nsub").textContent = n + " subcarriers";
 }
 
 function graph(th) {
-  const c = $("graph"), x = c.getContext("2d"), W = c.width, H = c.height;
+  const c = $("graph"), d = fit(c);
+  if (!d) return;
+  const x = c.getContext("2d"), W = c.width, H = c.height;
   const m = Math.max(th[2] * 1.25, ...hist) * 1.05, y = (v) => H - (v / m) * H;
   x.clearRect(0, 0, W, H);
   [[th[0], "--human"], [th[1], "--machine"], [th[2], "--check"]].forEach(([v, col]) => {
-    x.strokeStyle = css(col); x.setLineDash([3, 4]); x.lineWidth = 1;
+    x.strokeStyle = css(col); x.setLineDash([3 * d, 4 * d]); x.lineWidth = d;
     x.beginPath(); x.moveTo(0, y(v)); x.lineTo(W, y(v)); x.stroke();
   });
-  x.setLineDash([]); x.strokeStyle = css("--ink"); x.lineWidth = 1.5; x.beginPath();
+  x.setLineDash([]); x.strokeStyle = css("--ink"); x.lineWidth = 1.5 * d; x.beginPath();
   hist.forEach((v, i) => { const px = (i * W) / Math.max(1, hist.length - 1); i ? x.lineTo(px, y(v)) : x.moveTo(px, y(v)); });
   x.stroke();
   x.strokeStyle = css("--rule"); x.beginPath(); x.moveTo(0, H - 0.5); x.lineTo(W, H - 0.5); x.stroke();
@@ -116,6 +161,7 @@ function health(s) {
       : ["ok", "The background is calm.", `ratio ${s.ratio.toFixed(2)}×`],
     s.muted ? ["warn", "The ESP32 speaker is muted.", "phone alarm still on"] : ["ok", "The ESP32 speaker is armed.", "gpio 25"],
   ];
+  $("b-setup").hidden = rows.every((r) => r[0] === "ok");     // Setup tab dot: something needs attention
   $("health").innerHTML = rows.map((r) =>
     `<li><span class="mark" style="background:${C[r[0]]}"></span><div><div class="t">${r[1]}</div><div class="machine">${r[2]}</div></div></li>`).join("");
 }
@@ -126,6 +172,7 @@ function render(s) {
   if (!sensInit) { sensInit = true; const v = (1 / s.sens).toFixed(1); $("sens").value = v; $("sensVal").textContent = v + "×"; }
 
   $("say").textContent = SAY[k][0];
+  $("b-live").classList.toggle("on", tab !== "live" && !desktop.matches && k !== "EMPTY");  // state seen from other screens
   $("readout").textContent = `${k === "CAL" ? "calibrating" : k === "STALE" ? "no csi" : s.state.replace("_", " ")} · ratio ${s.ratio.toFixed(2)}× · jitter ${s.jitter.toFixed(2)} · pps ${String(s.pps).padStart(3, "0")} · rssi ${s.rssi}`;
   const pose = k === "FALL_ALERT" || k === "FALL_CANDIDATE" ? "fall" : k === "MOTION" ? "move" : k === "PRESENCE" ? "stand" : "none";
   if ($("fig").dataset.p !== pose) { $("fig").innerHTML = FIG[pose]; $("fig").dataset.p = pose; }
@@ -203,7 +250,8 @@ function onMotion(e) {
 }
 
 function start() {
-  $("connect").hidden = true; $("monitor").hidden = false; $("addrBtn").hidden = !IN_APP;
+  $("connect").hidden = true; $("monitor").hidden = false; $("addrBtn").hidden = !IN_APP; $("tabs").hidden = false;
+  setTab(tab);
   if (IN_APP && !start.motion) { start.motion = true; window.addEventListener("devicemotion", onMotion); }
   audio(); wake(); poll();
   if (!start.timer) start.timer = setInterval(poll, 200);

@@ -5,9 +5,13 @@
 #include "esp_wifi.h"
 #include "ping/ping_sock.h"
 #include <WebServer.h>
+#include <Wire.h>
+#include <hd44780.h>
+#include <hd44780ioClass/hd44780_I2Cexp.h>
 #include "secrets.h"
 #include "dashboard.h"
 #include "fsm.h"
+#include "panel.h"
 #include "csi_dsp.h"
 
 // Pins (report section 6, "Proposed ESP32" column). Unconnected parts are harmless.
@@ -21,7 +25,8 @@ constexpr int PIN_ONBOARD_LED = 2;
 // DSP / FSM parameters (report section 7). Initial values: tune on real hardware.
 constexpr int N_SUB = dsp::N_SUB;  // LLTF subcarriers (first 128 bytes of CSI buffer)
 // State thresholds live in include/fsm.h (host-tested in test/fsm_test.cpp).
-constexpr uint32_t EMPTY_TIMEOUT_MS = 10000, CAL_MS = 8000, CAL_SETTLE_MS = 5000, PING_INTERVAL_MS = 10;
+constexpr uint32_t CAL_MS = 8000, CAL_SETTLE_MS = 5000, BOOT_SETTLE_MS = 15000, PING_INTERVAL_MS = 10;
+static uint32_t calSettle = CAL_SETTLE_MS;  // longer at power-on: whoever plugged in the battery is still at the table
 
 const char *STATE_NAME[] = {"EMPTY", "PRESENCE", "MOTION", "FALL_CANDIDATE", "FALL_ALERT"};
 
@@ -85,11 +90,13 @@ static const char *calStatus = "NONE";   // NONE / OK / BUSY / FAILED, shown on 
 // ---------- Calibration ----------
 static void startCalibration(bool retry = false) {
   if (!retry) calRetries = 2;
+  if (!retry && millis() > 30000) calSettle = CAL_SETTLE_MS;
   calibrating = true;
-  calStart = millis() - (retry ? CAL_SETTLE_MS : 0);   // a retry needs no second walk-away
+  calStart = millis() - (retry ? calSettle : 0);       // a retry needs no second walk-away
   radar.calStart();
   Serial.println(retry ? "# CALIBRATING again: someone moved, measuring once more"
-                       : "# CALIBRATING: step away now; measuring empty room for 13 s");
+                       : calSettle > CAL_SETTLE_MS ? "# CALIBRATING: step away now; measuring empty room for 23 s"
+                                                   : "# CALIBRATING: step away now; measuring empty room for 13 s");
 }
 
 static void finishCalibration() {
@@ -121,9 +128,9 @@ static void finishCalibration() {
 }
 
 static void feedCalibration(const float *x) {
-  if (millis() - calStart < CAL_SETTLE_MS) return;  // let whoever pressed the button walk away
+  if (millis() - calStart < calSettle) return;      // let whoever pressed the button walk away
   radar.calAdd(x);
-  if (millis() - calStart >= CAL_SETTLE_MS + CAL_MS) finishCalibration();
+  if (millis() - calStart >= calSettle + CAL_MS) finishCalibration();
 }
 
 // ---------- FSM ----------
@@ -131,20 +138,51 @@ static bool hvacFromPhone = false;                     // toggled from the dashb
 static bool hvacMode() { return (digitalRead(PIN_MODE) == LOW) != hvacFromPhone; }  // phone toggle flips the pin setting
 
 // ---------- Outputs ----------
+static hd44780_I2Cexp lcd;
+static bool lcdReady = false;
+
+static void lcdLine(int row, const char *text) {
+  static char previous[2][17] = {};
+  char line[17];
+  snprintf(line, sizeof(line), "%-16.16s", text);
+  if (!lcdReady || !strcmp(previous[row], line)) return;
+  if (lcd.setCursor(0, row) || lcd.print(line) != 16) {
+    lcdReady = false;
+    Serial.println("# LCD write failed, continuing with phone only");
+    return;
+  }
+  memcpy(previous[row], line, sizeof(line));
+}
+
 static void driveOutputs(uint32_t now) {
   const State state = fsm.state;
+  const bool stale = (int32_t)(now - lastFrameMs) > 1000;
+  const bool live = !calibrating && !calFailed && baseline > 0 && !stale;
   bool blink = (now / 250) % 2;
-  bool red = state == MOTION || state == FALL_ALERT || (state == FALL_CANDIDATE && blink);
-  digitalWrite(PIN_LED_GREEN, state == EMPTY && !calibrating);
-  digitalWrite(PIN_LED_YELLOW, state == PRESENCE || state == MOTION || state == FALL_CANDIDATE);
-  digitalWrite(PIN_LED_RED, red);
+  bool red = state == MOTION || (state == FALL_CANDIDATE && blink);
+  digitalWrite(PIN_LED_GREEN, live && state == EMPTY);
+  digitalWrite(PIN_LED_YELLOW, live && (state == PRESENCE || state == MOTION || state == FALL_CANDIDATE));
+  digitalWrite(PIN_LED_RED, state == FALL_ALERT || (live && red));
   digitalWrite(PIN_ONBOARD_LED, calibrating ? blink : state != EMPTY);
   // Relay: room load on while occupied, off after empty-room timeout.
-  digitalWrite(PIN_RELAY, baseline > 0 && fsm.lastPresenceMs && now - fsm.lastPresenceMs < EMPTY_TIMEOUT_MS);
+  const bool occupied = lampOn(now, fsm.lastPresenceMs, live);
+  if (!occupied) fsm.lastPresenceMs = 0;  // Don't resume an old hold after signal loss or millis() wrap.
+  digitalWrite(PIN_RELAY, occupied);
+
+  static uint32_t lastDisplay = 0;
+  if (lcdReady && now - lastDisplay >= 500) {
+    lastDisplay = now;
+    char line[17];
+    const char *mode = hvacMode() ? "SECURITY" : "FALL GUARD";
+    if (live) snprintf(line, sizeof(line), "%-10s%5.2fx", mode, min(lastRatio, 99.99f));
+    else snprintf(line, sizeof(line), "%s", mode);
+    lcdLine(0, line);
+    lcdLine(1, panelStatus(fsm, calibrating, calFailed, stale || baseline <= 0));
+  }
 
   // Buzzer: beep pattern on fall alert, short chirp on intrusion (security mode).
   static bool buzzing = false;
-  const bool intrusion = hvacMode() && state == MOTION;
+  const bool intrusion = live && hvacMode() && state == MOTION;
   if (intrusion && now - lastBeep > 2000) {
     lastBeep = now;
     Serial.println("# INTRUSION: significant motion");
@@ -257,6 +295,13 @@ void setup() {
   pinMode(PIN_BOOT_BTN, INPUT_PULLUP);
   pinMode(PIN_MODE, INPUT_PULLUP);
 
+  Wire.setPins(21, 22);  // hd44780_I2Cexp calls Wire.begin() during detection.
+  int lcdStatus = lcd.begin(16, 2);
+  lcdReady = lcdStatus == 0;
+  Serial.printf("# LCD init: %d (0 = ready)\n", lcdStatus);
+  lcdLine(0, "Hush Hush");
+  lcdLine(1, "Joining WiFi");
+
   csiQueue = xQueueCreate(64, sizeof(CsiFrame));
 
   Serial.printf("\n# ESP32 CSI Radar. Connecting to %s", WIFI_SSID);
@@ -286,7 +331,8 @@ void setup() {
   startPingTraffic();
   startWeb();
   Serial.printf("# Mode: %s. Baseline: %.5f\n", hvacMode() ? "SMART HVAC/SECURITY" : "FALL GUARD", baseline);
-  startCalibration();                                 // new room/AP each boot: always re-baseline
+  calSettle = BOOT_SETTLE_MS;                         // new room/AP each boot: always re-baseline
+  startCalibration();
 }
 
 // ---------- Loop (core 1) ----------
@@ -335,7 +381,7 @@ void loop() {
     }
     // FSM runs at a fixed 10 Hz so its timing does not depend on packets/s
     // signed: a web handler may have set calStart after `now` was taken (unsigned would underflow)
-    if (calibrating && (int32_t)(now - calStart) >= (int32_t)(CAL_SETTLE_MS + CAL_MS + 2000)) finishCalibration();  // no frames arrived
+    if (calibrating && (int32_t)(now - calStart) >= (int32_t)(calSettle + CAL_MS + 2000)) finishCalibration();  // no frames arrived
     // a frozen ratio (no CSI) would look perfectly "still" and could fake a fall: hold the FSM instead
     const bool stale = (int32_t)(now - lastFrameMs) > 1000;  // signed: lastFrameMs can be newer than now
     if (!calibrating && baseline > 0) {
