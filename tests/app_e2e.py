@@ -101,6 +101,25 @@ def main():
             check(f"state {st} -> '{say}'", ok, text(page, "#say"))
             check(f"state {st} readout shows ratio", f"{r:.2f}" in text(page, "#readout"))
         check("timeline logged state changes", int(text(page, "#evCount")) >= 3)
+
+        # --- four screens: Live / Signal / Log / Setup ---
+        page.click("#t-live")
+        shown = lambda: page.evaluate("['p-live','p-signal','p-log','p-setup'].filter(id => getComputedStyle(document.getElementById(id)).display !== 'none')")
+        check("phone shows one screen at a time (Live)", shown() == ["p-live"], str(shown()))
+        check("Log tab shows unread count", visible(page, "#b-log"), text(page, "#b-log"))
+        page.click("#t-log")
+        check("Log screen opens and clears the badge", shown() == ["p-log"] and page.eval_on_selector("#b-log", "e => e.hidden"))
+        page.click("#t-signal")
+        check("Signal screen draws the heatmap at device resolution",
+              wait_for(page, "document.getElementById('wf').width >= document.getElementById('wf').clientWidth"), str(shown()))
+        page.focus("#t-signal"); page.keyboard.press("ArrowRight")
+        check("arrow keys move between tabs", page.evaluate("document.getElementById('monitor').dataset.tab") == "log")
+        mock("__set?state=PRESENCE&ratio=2.0")
+        check("Live tab dot shows activity while on another screen",
+              wait_for(page, "document.getElementById('b-live').classList.contains('on')"))
+        page.click("#t-setup")
+        check("Setup screen holds the controls", shown() == ["p-setup"] and visible(page, "#testBtn"))
+        page.click("#t-live")
         check("heatmap draws 52 subcarriers", "52" in text(page, "#nsub"))
 
         # --- real fall alarm, 409 guard, clear ---
@@ -114,6 +133,7 @@ def main():
         check("I'm OK clears the alarm", wait_for(page, "document.getElementById('alarm').hidden"))
 
         # --- test alarm is labelled as a test ---
+        page.click("#t-setup")
         page.click("#testBtn")  # confirm() auto-accepted
         check("test alarm shows TEST ALARM", wait_for(page, "document.getElementById('alarmTitle').textContent.includes('TEST')"))
         check("test alarm says it is not a detection", "not a detection" in text(page, "#alarmSub"))
@@ -161,6 +181,18 @@ def main():
         mock("__down?v=false")
         check("pill recovers when ESP32 returns", wait_for(page, "document.getElementById('pill').classList.contains('live')", 5000))
 
+        # --- desktop: all four screens at once as a console, no tab bar ---
+        page.set_viewport_size({"width": 1366, "height": 860})
+        time.sleep(0.6)
+        check("desktop shows all four screens at once", shown() == ["p-live", "p-signal", "p-log", "p-setup"], str(shown()))
+        check("desktop hides the tab bar", page.evaluate("getComputedStyle(document.getElementById('tabs')).display") == "none")
+        check("desktop: Live and Setup side by side",
+              page.evaluate("document.getElementById('p-setup').getBoundingClientRect().left > document.getElementById('p-live').getBoundingClientRect().right"))
+        check("desktop: no horizontal overflow", page.evaluate("document.documentElement.scrollWidth <= innerWidth"))
+        page.screenshot(path="/tmp/csi_desktop.png")
+        page.set_viewport_size({"width": 412, "height": 915})
+        time.sleep(0.4)
+
         # --- themes and layout on this phone ---
         for scheme in ("light", "dark"):
             page.emulate_media(color_scheme=scheme)
@@ -184,6 +216,8 @@ def main():
         wait_for(page, "!document.getElementById('monitor').hidden")
 
         # --- ESP32-served mode (same page, no address field) ---
+        cdp = page.context.new_cdp_session(page)
+        cdp.send("Network.clearBrowserCache")  # earlier runs cached older pages from the mock
         page.goto(f"http://{MOCK}/")
         check("ESP32-served page hides the address field", page.eval_on_selector(".field", "e => e.hidden"))
         page.click("#go")
